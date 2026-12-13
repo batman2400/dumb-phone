@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Dumb Phone</string>
+    <string name="lock_notification_channel_name">Dumb Phone Lockdown</string>
+    <string name="lock_notification_channel_desc">Keeps Dumb Phone Mode active and blocks non-essential apps.</string>
+    <string name="lock_notification_title">Dumb Phone Mode Active</string>
+    <string name="lock_notification_body_default">Essential apps only</string>
+</resources>
