@@ -439,17 +439,17 @@ class LockPreferencesRepository(private val context: Context) {
     }
 
     suspend fun completeOnboarding(
-        favorites: List<String>,
         essentials: List<String>,
         userName: String = "",
         focusGoal: FocusGoal? = null,
         defaultDurationMinutes: Int? = null,
     ) {
         val today = LocalDate.now().toEpochDay()
+        val encoded = encodePackageList(essentials.take(6))
         dataStore.edit { prefs ->
             prefs[Keys.ONBOARDING_COMPLETED] = true
-            prefs[Keys.FAVORITE_PACKAGES] = encodePackageList(favorites.take(8))
-            prefs[Keys.ESSENTIAL_PACKAGES] = encodePackageList(essentials.take(6))
+            prefs[Keys.ESSENTIAL_PACKAGES] = encoded
+            prefs[Keys.FAVORITE_PACKAGES] = encoded
             prefs[Keys.USER_NAME] = userName.trim().take(32)
             prefs[Keys.FOCUS_GOAL] = focusGoal?.name.orEmpty()
             if (defaultDurationMinutes != null) {
@@ -475,17 +475,17 @@ class LockPreferencesRepository(private val context: Context) {
     }
 
     suspend fun skipOnboarding(
-        defaultFavorites: List<String>,
         defaultEssentials: List<String>,
     ) {
         val today = LocalDate.now().toEpochDay()
+        val encoded = encodePackageList(defaultEssentials.take(6))
         dataStore.edit { prefs ->
             prefs[Keys.ONBOARDING_COMPLETED] = true
-            if (prefs[Keys.FAVORITE_PACKAGES].isNullOrEmpty() && defaultFavorites.isNotEmpty()) {
-                prefs[Keys.FAVORITE_PACKAGES] = encodePackageList(defaultFavorites.take(6))
+            if (prefs[Keys.ESSENTIAL_PACKAGES].isNullOrEmpty() && encoded.isNotEmpty()) {
+                prefs[Keys.ESSENTIAL_PACKAGES] = encoded
             }
-            if (prefs[Keys.ESSENTIAL_PACKAGES].isNullOrEmpty() && defaultEssentials.isNotEmpty()) {
-                prefs[Keys.ESSENTIAL_PACKAGES] = encodePackageList(defaultEssentials.take(4))
+            if (prefs[Keys.FAVORITE_PACKAGES].isNullOrEmpty() && encoded.isNotEmpty()) {
+                prefs[Keys.FAVORITE_PACKAGES] = encoded
             }
             if (prefs[Keys.LAST_RESET_EPOCH_DAY] == null) {
                 prefs[Keys.LAST_RESET_EPOCH_DAY] = today
@@ -500,8 +500,10 @@ class LockPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setEssentialPackages(packages: List<String>) {
+        val encoded = encodePackageList(packages.take(6))
         dataStore.edit { prefs ->
-            prefs[Keys.ESSENTIAL_PACKAGES] = encodePackageList(packages.take(6))
+            prefs[Keys.ESSENTIAL_PACKAGES] = encoded
+            prefs[Keys.FAVORITE_PACKAGES] = encoded
         }
     }
 

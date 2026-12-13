@@ -49,7 +49,7 @@ fun HomeScreen(
     greetingText: String,
     nextExitCost: Int,
     scheduleSummary: String?,
-    favoriteApps: List<AppInfo>,
+    essentialApps: List<AppInfo>,
     doubleTapDimEnabled: Boolean,
     isQuickDimActive: Boolean,
     onLaunchApp: (String) -> Unit,
@@ -133,27 +133,32 @@ fun HomeScreen(
                 }
             }
 
-            // Center: Plain-text pinned favorite apps (zero icons)
+            // Center: Plain-text Essential Apps (always shown; Apps drawer available while unlocked)
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (favoriteApps.isEmpty()) {
+                if (essentialApps.isEmpty()) {
                     Text(
-                        text = "No pinned favorites yet.",
+                        text = "No essential apps selected yet.",
                         fontFamily = FontFamily.SansSerif,
                         fontSize = 16.sp,
                         color = palette.muted,
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Tap Settings below to choose apps, or swipe up for all apps.",
+                        text = "Open Settings to choose apps for Home and Dumb Phone Mode, or tap Apps to view all apps.",
                         fontFamily = FontFamily.SansSerif,
                         fontSize = 13.sp,
                         color = palette.muted,
                     )
                 } else {
-                    favoriteApps.forEach { app ->
+                    Text(
+                        text = "ESSENTIAL APPS",
+                        style = MonoTextStyles.SectionTitle.copy(color = palette.muted),
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    essentialApps.forEach { app ->
                         val interactionSource = remember { MutableInteractionSource() }
                         Text(
                             text = app.label,

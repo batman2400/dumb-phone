@@ -81,9 +81,8 @@ import com.example.dumbphone.ui.theme.PureBlack
 import com.example.dumbphone.ui.theme.PureWhite
 import com.example.dumbphone.ui.theme.pressScale
 
-private const val TOTAL_STEPS = 6
-private const val MAX_ESSENTIALS = 4
-private const val MAX_FAVORITES = 6
+private const val TOTAL_STEPS = 5
+private const val MAX_ESSENTIALS = 6
 
 private data class DurationPreset(
     val minutes: Int,
@@ -106,6 +105,7 @@ fun OnboardingScreen(
     initialUserName: String,
     initialFocusGoal: FocusGoal?,
     initialDefaultDurationMinutes: Int,
+    initialEssentials: List<String>,
     installedApps: List<AppInfo>,
     defaultEssentials: List<String>,
     showNotificationRow: Boolean,
@@ -118,7 +118,6 @@ fun OnboardingScreen(
     onRequestNotifications: () -> Unit,
     onOpenAppInfo: () -> Unit,
     onComplete: (
-        favorites: List<String>,
         essentials: List<String>,
         userName: String,
         focusGoal: FocusGoal?,
@@ -142,17 +141,15 @@ fun OnboardingScreen(
         )
     }
 
-    val selectedFavorites = remember { mutableStateListOf<String>() }
     val selectedEssentials = remember { mutableStateListOf<String>() }
     var initializedDefaults by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
-    LaunchedEffect(defaultEssentials, installedApps) {
+    LaunchedEffect(initialEssentials, defaultEssentials, installedApps) {
         if (!initializedDefaults && installedApps.isNotEmpty()) {
+            val seed = initialEssentials.ifEmpty { defaultEssentials }
             selectedEssentials.clear()
-            selectedEssentials.addAll(defaultEssentials.take(MAX_ESSENTIALS))
-            selectedFavorites.clear()
-            selectedFavorites.addAll(defaultEssentials.take(MAX_FAVORITES))
+            selectedEssentials.addAll(seed.take(MAX_ESSENTIALS))
             initializedDefaults = true
         }
     }
@@ -296,14 +293,11 @@ fun OnboardingScreen(
                     onContinue = { goToStep(3) },
                 )
 
-                3 -> AppSelectionStep(
-                    title = "Essential apps",
-                    subtitle = "Only these apps stay accessible during lockdown. Pick up to $MAX_ESSENTIALS.",
+                3 -> EssentialAppsStep(
                     searchQuery = searchQuery,
                     onSearchQueryChange = { searchQuery = it },
                     installedApps = installedApps,
                     selectedPackages = selectedEssentials,
-                    maxSelection = MAX_ESSENTIALS,
                     onTogglePackage = { pkg ->
                         if (pkg in selectedEssentials) {
                             selectedEssentials.remove(pkg)
@@ -314,40 +308,16 @@ fun OnboardingScreen(
                     onContinue = { goToStep(4) },
                 )
 
-                4 -> AppSelectionStep(
-                    title = "Home screen apps",
-                    subtitle = if (launcherMode == LauncherMode.ALWAYS_ON) {
-                        "Pin up to $MAX_FAVORITES apps to your calm minimalist home screen."
-                    } else {
-                        "Quick-launch up to $MAX_FAVORITES favorite apps inside Dumb Phone."
-                    },
-                    searchQuery = searchQuery,
-                    onSearchQueryChange = { searchQuery = it },
-                    installedApps = installedApps,
-                    selectedPackages = selectedFavorites,
-                    maxSelection = MAX_FAVORITES,
-                    onTogglePackage = { pkg ->
-                        if (pkg in selectedFavorites) {
-                            selectedFavorites.remove(pkg)
-                        } else if (selectedFavorites.size < MAX_FAVORITES) {
-                            selectedFavorites.add(pkg)
-                        }
-                    },
-                    onContinue = { goToStep(5) },
-                )
-
                 else -> RhythmAndSummaryStep(
                     defaultDurationMinutes = defaultDurationMinutes,
                     onSelectDuration = { defaultDurationMinutes = it },
                     launcherMode = launcherMode,
                     permissionsReady = permissions.isReadyForLock(launcherMode),
                     essentialsCount = selectedEssentials.size,
-                    favoritesCount = selectedFavorites.size,
                     focusGoal = selectedGoal,
                     userName = userName,
                     onFinish = {
                         onComplete(
-                            selectedFavorites.toList(),
                             selectedEssentials.toList(),
                             userName.trim(),
                             selectedGoal,
@@ -976,14 +946,11 @@ private fun PermissionCard(
 }
 
 @Composable
-private fun AppSelectionStep(
-    title: String,
-    subtitle: String,
+private fun EssentialAppsStep(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     installedApps: List<AppInfo>,
     selectedPackages: List<String>,
-    maxSelection: Int,
     onTogglePackage: (String) -> Unit,
     onContinue: () -> Unit,
 ) {
@@ -995,8 +962,64 @@ private fun AppSelectionStep(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        StepHeader(title = title, subtitle = subtitle)
-        Spacer(modifier = Modifier.height(14.dp))
+        StepHeader(
+            title = "Essential apps",
+            subtitle = "Pick up to $MAX_ESSENTIALS apps to keep on your home screen at all times.",
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Column(
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MonoCardShape)
+                .background(palette.surfaceSubtle, MonoCardShape)
+                .border(1.dp, palette.hairline, MonoCardShape)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "Dumb Mode OFF",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.sp,
+                    color = palette.foreground,
+                    modifier = Modifier.width(102.dp),
+                )
+                Text(
+                    text = "Shown on Home, plus full access to all apps.",
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 12.sp,
+                    color = palette.muted,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "Dumb Mode ON",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.sp,
+                    color = palette.foreground,
+                    modifier = Modifier.width(102.dp),
+                )
+                Text(
+                    text = "Only these apps stay visible. All others are blocked.",
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 12.sp,
+                    color = palette.muted,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1004,11 +1027,11 @@ private fun AppSelectionStep(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MonoPill(
-                text = "${selectedPackages.size} of $maxSelection selected",
+                text = "${selectedPackages.size} of $MAX_ESSENTIALS selected",
                 borderColor = if (selectedPackages.isNotEmpty()) palette.foreground else palette.hairline,
                 textColor = if (selectedPackages.isNotEmpty()) palette.foreground else palette.muted,
             )
-            if (selectedPackages.size >= maxSelection) {
+            if (selectedPackages.size >= MAX_ESSENTIALS) {
                 Text(
                     text = "Limit reached",
                     fontFamily = FontFamily.SansSerif,
@@ -1018,13 +1041,13 @@ private fun AppSelectionStep(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         MonoSearchField(
             query = searchQuery,
             onQueryChange = onSearchQueryChange,
             placeholder = "Search installed apps...",
         )
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         LazyColumn(
             modifier = Modifier
@@ -1087,7 +1110,6 @@ private fun RhythmAndSummaryStep(
     launcherMode: LauncherMode,
     permissionsReady: Boolean,
     essentialsCount: Int,
-    favoritesCount: Int,
     focusGoal: FocusGoal?,
     userName: String,
     onFinish: () -> Unit,
@@ -1182,11 +1204,6 @@ private fun RhythmAndSummaryStep(
                 SummaryRow(
                     label = "Essential apps",
                     value = "$essentialsCount selected",
-                )
-                MonoHairlineDivider()
-                SummaryRow(
-                    label = "Home favorites",
-                    value = "$favoritesCount selected",
                 )
                 if (focusGoal != null) {
                     MonoHairlineDivider()

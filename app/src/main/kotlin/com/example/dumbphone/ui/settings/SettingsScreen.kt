@@ -61,8 +61,6 @@ import com.example.dumbphone.ui.theme.MonoTogglePill
 import com.example.dumbphone.ui.theme.pressScale
 import java.time.DayOfWeek
 
-private enum class SettingsListTab { FAVORITES, ESSENTIALS }
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
@@ -75,7 +73,6 @@ fun SettingsScreen(
     onSelectLauncherMode: (LauncherMode) -> Unit,
     onUpdateUserProfile: (String, FocusGoal?) -> Unit,
     onRestartOnboarding: () -> Unit,
-    onUpdateFavorites: (List<String>) -> Unit,
     onUpdateEssentials: (List<String>) -> Unit,
     onUpdateDefaultDuration: (Int) -> Unit,
     onUpdateDoubleTapDim: (Boolean) -> Unit,
@@ -88,7 +85,6 @@ fun SettingsScreen(
     onClose: () -> Unit,
 ) {
     val palette = MonoTheme.colors
-    var activeTab by remember { mutableStateOf(SettingsListTab.FAVORITES) }
     var searchQuery by remember { mutableStateOf("") }
     var nameDraft by remember(lockState.userName) { mutableStateOf(lockState.userName) }
 
@@ -536,31 +532,29 @@ fun SettingsScreen(
             )
 
             Spacer(modifier = Modifier.height(24.dp))
-            Text(
-                text = "APPS CONFIGURATION",
-                style = MonoTextStyles.SectionTitle.copy(color = palette.muted),
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                SettingsTabChip(
-                    label = "Favorites (${lockState.favoritePackages.size}/8)",
-                    selected = activeTab == SettingsListTab.FAVORITES,
-                    invertedSelection = false,
-                    onClick = { activeTab = SettingsListTab.FAVORITES },
-                    modifier = Modifier.weight(1f),
+                Text(
+                    text = "ESSENTIAL APPS",
+                    style = MonoTextStyles.SectionTitle.copy(color = palette.muted),
                 )
-                SettingsTabChip(
-                    label = "Essentials (${lockState.essentialPackages.size}/6)",
-                    selected = activeTab == SettingsListTab.ESSENTIALS,
-                    invertedSelection = false,
-                    onClick = { activeTab = SettingsListTab.ESSENTIALS },
-                    modifier = Modifier.weight(1f),
+                MonoPill(
+                    text = "${lockState.essentialPackages.size}/6",
+                    borderColor = if (lockState.essentialPackages.isNotEmpty()) palette.foreground else palette.hairline,
+                    textColor = if (lockState.essentialPackages.isNotEmpty()) palette.foreground else palette.muted,
                 )
             }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Always shown on Home. Only these stay accessible when Dumb Phone Mode is on.",
+                fontFamily = FontFamily.SansSerif,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                color = palette.muted,
+            )
 
             Spacer(modifier = Modifier.height(10.dp))
             MonoSearchField(
@@ -571,13 +565,9 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            val currentList = lockState.essentialPackages
+            val maxCount = 6
             filteredApps.forEach { app ->
-                val currentList = if (activeTab == SettingsListTab.FAVORITES) {
-                    lockState.favoritePackages
-                } else {
-                    lockState.essentialPackages
-                }
-                val maxCount = if (activeTab == SettingsListTab.FAVORITES) 8 else 6
                 val isSelected = app.packageName in currentList
 
                 Row(
@@ -591,11 +581,7 @@ fun SettingsScreen(
                             } else {
                                 currentList
                             }
-                            if (activeTab == SettingsListTab.FAVORITES) {
-                                onUpdateFavorites(updated)
-                            } else {
-                                onUpdateEssentials(updated)
-                            }
+                            onUpdateEssentials(updated)
                         }
                         .padding(vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,

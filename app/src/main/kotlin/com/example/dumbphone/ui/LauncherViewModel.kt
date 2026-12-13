@@ -101,8 +101,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 _remainingMs,
             ) { lockState, installed, perms, clockPair, remaining ->
                 val byPkg = installed.associateBy { it.packageName }
-                val favorites = lockState.favoritePackages.mapNotNull { byPkg[it] }
-                val essentials = lockState.essentialPackages.mapNotNull { byPkg[it] }
+                val effectiveEssentials = lockState.essentialPackages.ifEmpty { lockState.favoritePackages }
+                val essentials = effectiveEssentials.mapNotNull { byPkg[it] }
+                val favorites = essentials
                 val activeTempApp = lockState.tempPassPackage?.let { byPkg[it] }
                 val is24Hour = DateFormat.is24HourFormat(app)
                 val schedSummary = if (lockState.scheduleEnabled) {
@@ -288,7 +289,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun getDefaultSuggestedEssentials(): List<String> = appsRepo.detectDefaultEssentials()
 
     fun completeOnboarding(
-        favorites: List<String>,
         essentials: List<String>,
         userName: String = "",
         focusGoal: FocusGoal? = null,
@@ -296,7 +296,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     ) {
         viewModelScope.launch {
             lockRepo.completeOnboarding(
-                favorites = favorites,
                 essentials = essentials,
                 userName = userName,
                 focusGoal = focusGoal,
@@ -324,10 +323,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val installed = appsRepo.appsFlow.value
             val defaults = appsRepo.detectDefaultEssentials(installed)
-            val fallbackFavs = installed.take(5).map { it.packageName }
+            val fallback = installed.take(6).map { it.packageName }
             lockRepo.skipOnboarding(
-                defaultFavorites = defaults.ifEmpty { fallbackFavs },
-                defaultEssentials = defaults,
+                defaultEssentials = defaults.ifEmpty { fallback },
             )
         }
     }
