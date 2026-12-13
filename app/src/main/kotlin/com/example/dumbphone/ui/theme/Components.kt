@@ -551,34 +551,40 @@ fun MonoBackArrowIcon(
 @Composable
 fun MonoBrandEmblem(
     color: Color,
-    mutedColor: Color,
+    @Suppress("UNUSED_PARAMETER") mutedColor: Color,
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier = modifier.size(56.dp)) {
-        val stroke = 1.8.dp.toPx()
-        val bodyW = size.width * 0.54f
-        val bodyH = size.height * 0.86f
-        val left = (size.width - bodyW) / 2f
-        val top = (size.height - bodyH) / 2f
+        val logoHeight = size.height * 0.92f
+        val logoWidth = logoHeight * (294f / 628f)
+        val left = (size.width - logoWidth) / 2f
+        val top = (size.height - logoHeight) / 2f
+
+        val cornerRadius = logoWidth * (17f / 294f)
         drawRoundRect(
             color = color,
             topLeft = Offset(left, top),
-            size = Size(bodyW, bodyH),
-            cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
-            style = Stroke(width = stroke),
+            size = Size(logoWidth, logoWidth),
+            cornerRadius = CornerRadius(cornerRadius, cornerRadius),
         )
-        val screenPad = bodyW * 0.18f
-        drawRoundRect(
-            color = mutedColor,
-            topLeft = Offset(left + screenPad, top + bodyH * 0.14f),
-            size = Size(bodyW - screenPad * 2, bodyH * 0.44f),
-            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
-            style = Stroke(width = 1.2.dp.toPx()),
-        )
-        drawCircle(
-            color = color,
-            radius = 2.dp.toPx(),
-            center = Offset(size.width / 2f, top + bodyH * 0.78f),
-        )
+
+        val dotRadius = logoWidth * (37f / 294f)
+        val pitch = logoWidth * (110f / 294f)
+        val gapBelowScreen = logoWidth * (41f / 294f)
+        val firstCx = left + dotRadius
+        val firstCy = top + logoWidth + gapBelowScreen + dotRadius
+
+        for (row in 0 until 3) {
+            for (col in 0 until 3) {
+                drawCircle(
+                    color = color,
+                    radius = dotRadius,
+                    center = Offset(
+                        x = firstCx + col * pitch,
+                        y = firstCy + row * pitch,
+                    ),
+                )
+            }
+        }
     }
 }
