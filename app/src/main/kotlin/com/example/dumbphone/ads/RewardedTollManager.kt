@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.util.Log
 import com.example.dumbphone.BuildConfig
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdRequest
@@ -45,6 +46,11 @@ class RewardedTollManager(private val context: Context) {
 
     private var retryJob: Job? = null
     private var fallbackJob: Job? = null
+    private var dismissGraceJob: Job? = null
+
+    private var activeAdSessionId: Long = 0L
+    private var rewardEarnedSessionId: Long = -1L
+    private var dismissedSessionId: Long = -1L
 
     fun attachActivity(activity: Activity) {
         activityRef = WeakReference(activity)
@@ -93,24 +99,58 @@ class RewardedTollManager(private val context: Context) {
             preloadNextAd()
         }
 
-        var rewardEarnedForCurrentAd = false
+        val sessionId = ++activeAdSessionId
+        rewardEarnedSessionId = -1L
+        dismissedSessionId = -1L
+        dismissGraceJob?.cancel()
         _stateFlow.value = engine.onStartShowingAd()
+        Log.d(TAG, "Showing ad ${ready.currentAdNumber}/${ready.totalAds} (session=$sessionId)")
 
         adToShow.fullScreenContentCallback = object : FullScreenContentCallback() {
             override fun onAdDismissedFullScreenContent() {
+                Log.d(TAG, "Ad dismissed (session=$sessionId, earned=${rewardEarnedSessionId == sessionId})")
                 currentAd = null
-                handleAdClosed(rewardEarned = rewardEarnedForCurrentAd)
+                dismissedSessionId = sessionId
+                if (rewardEarnedSessionId == sessionId) {
+                    dismissGraceJob?.cancel()
+                    handleAdClosed(rewardEarned = true)
+                } else {
+                    // Grace window: some AdMob SDK/adapter versions fire OnUserEarnedRewardListener
+                    // right after onAdDismissedFullScreenContent.
+                    dismissGraceJob?.cancel()
+                    dismissGraceJob = scope.launch {
+                        delay(REWARD_GRACE_MS)
+                        if (activeAdSessionId == sessionId &&
+                            dismissedSessionId == sessionId &&
+                            rewardEarnedSessionId != sessionId &&
+                            _stateFlow.value is RewardedTollState.ShowingAd
+                        ) {
+                            handleAdClosed(rewardEarned = false)
+                        }
+                    }
+                }
             }
 
             override fun onAdFailedToShowFullScreenContent(adError: AdError) {
+                Log.w(TAG, "Ad failed to show: ${adError.message}")
                 currentAd = null
+                dismissGraceJob?.cancel()
                 handleAdClosed(rewardEarned = false)
             }
         }
 
         adToShow.show(activity) {
             // Increments/unlocks ONLY inside AdMob's OnUserEarnedRewardListener.
-            rewardEarnedForCurrentAd = true
+            Log.d(TAG, "Reward earned (session=$sessionId)")
+            rewardEarnedSessionId = sessionId
+            if (dismissedSessionId == sessionId) {
+                dismissGraceJob?.cancel()
+                if (_stateFlow.value is RewardedTollState.DismissedEarly) {
+                    handleLateRewardEarned()
+                } else if (_stateFlow.value is RewardedTollState.ShowingAd) {
+                    handleAdClosed(rewardEarned = true)
+                }
+            }
         }
     }
 
@@ -151,6 +191,19 @@ class RewardedTollManager(private val context: Context) {
         )
         _stateFlow.value = next
 
+        if (next is RewardedTollState.LoadingAd) {
+            loadCurrentAdWithRetry(attempt = next.attempt)
+        }
+    }
+
+    private fun handleLateRewardEarned() {
+        val hasPreloaded = preloadedNextAd != null
+        if (hasPreloaded) {
+            currentAd = preloadedNextAd
+            preloadedNextAd = null
+        }
+        val next = engine.onLateRewardEarned(nextAdAlreadyLoaded = hasPreloaded)
+        _stateFlow.value = next
         if (next is RewardedTollState.LoadingAd) {
             loadCurrentAdWithRetry(attempt = next.attempt)
         }
@@ -252,9 +305,16 @@ class RewardedTollManager(private val context: Context) {
     private fun cancelJobsAndClearAds() {
         retryJob?.cancel()
         fallbackJob?.cancel()
+        dismissGraceJob?.cancel()
+        activeAdSessionId++
         currentAd = null
         preloadedNextAd = null
         isPreloadingNext = false
+    }
+
+    companion object {
+        private const val TAG = "RewardedToll"
+        private const val REWARD_GRACE_MS = 350L
     }
 
     private fun isNetworkAvailable(): Boolean {

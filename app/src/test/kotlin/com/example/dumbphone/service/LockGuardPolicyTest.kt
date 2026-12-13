@@ -66,4 +66,13 @@ class LockGuardPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun `allows Play Services, permission controller, and Samsung biometrics during lock`() {
+        assertTrue(LockGuardPolicy.isPackageAllowed("com.google.android.gms", ownPkg, essentials, defaultDialer, ime))
+        assertTrue(LockGuardPolicy.isPackageAllowed("com.google.android.permissioncontroller", ownPkg, essentials, defaultDialer, ime))
+        assertTrue(LockGuardPolicy.isPackageAllowed("com.android.permissioncontroller", ownPkg, essentials, defaultDialer, ime))
+        assertTrue(LockGuardPolicy.isPackageAllowed("com.samsung.android.biometrics.app.setting", ownPkg, essentials, defaultDialer, ime))
+        assertTrue(LockGuardPolicy.isPackageAllowed("com.samsung.android.dialer", ownPkg, essentials, defaultDialer, ime))
+    }
 }

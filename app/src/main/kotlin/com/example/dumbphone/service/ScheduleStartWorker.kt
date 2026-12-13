@@ -34,7 +34,7 @@ class ScheduleStartWorker(
             val app = context.applicationContext as? DumbPhoneApp ?: return false
             val state = app.lockRepository.getCurrentState()
             if (state.isLocked || !state.scheduleEnabled) return false
-            if (!app.permissionChecker.checkStatus().allCoreGranted) return false
+            if (!app.permissionChecker.checkStatus().isReadyForLock(state.launcherMode)) return false
 
             val active = ScheduleMath.computeActiveWindow(
                 now = ZonedDateTime.now(),

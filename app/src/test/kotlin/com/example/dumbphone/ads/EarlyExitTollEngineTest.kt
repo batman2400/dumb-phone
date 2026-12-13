@@ -117,4 +117,21 @@ class EarlyExitTollEngineTest {
         val interrupted = engine.onFallbackInterrupted()
         assertEquals(RewardedTollState.Idle, interrupted)
     }
+
+    @Test
+    fun `late reward callback recovers from DismissedEarly to unlock`() {
+        val engine = EarlyExitTollEngine()
+        engine.openConfirmation(dailyExitCount = 0)
+        engine.confirmStartWatching()
+        engine.onAdLoaded()
+        engine.onStartShowingAd()
+
+        // Simulate dismiss firing before OnUserEarnedRewardListener
+        val early = engine.onAdFinished(rewardEarned = false, nextAdAlreadyLoaded = false)
+        assertTrue(early is RewardedTollState.DismissedEarly)
+
+        // Late reward arrives for that same ad -> recovers cleanly to Unlocked
+        val recovered = engine.onLateRewardEarned(nextAdAlreadyLoaded = false)
+        assertTrue(recovered is RewardedTollState.Unlocked)
+    }
 }

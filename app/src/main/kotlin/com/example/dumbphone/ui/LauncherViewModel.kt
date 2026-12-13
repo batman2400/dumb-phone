@@ -10,15 +10,21 @@ import com.example.dumbphone.ads.RewardedTollState
 import com.example.dumbphone.ads.TollPurpose
 import com.example.dumbphone.data.apps.AppInfo
 import com.example.dumbphone.data.permissions.PermissionStatus
+import com.example.dumbphone.data.preferences.FocusGoal
+import com.example.dumbphone.data.preferences.LauncherMode
 import com.example.dumbphone.data.preferences.LockState
 import com.example.dumbphone.data.preferences.LockTimerMath
 import com.example.dumbphone.data.preferences.ScheduleMath
+import com.example.dumbphone.data.preferences.ThemeMode
 import com.example.dumbphone.service.LockGuardPolicy
 import com.example.dumbphone.service.LockGuardService
 import com.example.dumbphone.service.ScheduleStartWorker
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
@@ -34,6 +40,7 @@ data class LauncherUiState(
     val remainingMs: Long = 0L,
     val clockText: String = "",
     val dateText: String = "",
+    val greetingText: String = "",
     val permissions: PermissionStatus = PermissionStatus(),
     val installedApps: List<AppInfo> = emptyList(),
     val favoriteApps: List<AppInfo> = emptyList(),
@@ -72,6 +79,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _uiState = MutableStateFlow(LauncherUiState())
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
 
+    private val _exitToPhoneLauncherEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val exitToPhoneLauncherEvent: SharedFlow<Unit> = _exitToPhoneLauncherEvent.asSharedFlow()
+
+    private val _launchAppEvent = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val launchAppEvent: SharedFlow<String> = _launchAppEvent.asSharedFlow()
+
     init {
         observeCombinedState()
         observeEarlyExitUnlock()
@@ -106,6 +119,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     remainingMs = if (lockState.isLocked) remaining else 0L,
                     clockText = clockPair.first,
                     dateText = clockPair.second,
+                    greetingText = formatGreeting(lockState.userName, LocalDateTime.now().hour),
                     permissions = perms,
                     installedApps = installed,
                     favoriteApps = favorites,
@@ -142,19 +156,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 if (toll is RewardedTollState.Unlocked) {
                     when (val purpose = tollManager.purposeFlow.value) {
                         TollPurpose.EarlyExit -> {
+                            val currentMode = _uiState.value.lockState.launcherMode
                             lockRepo.unlockEarlyAndIncrementExitCount()
                             LockGuardService.stop(app)
                             tollManager.acknowledgeUnlocked()
+                            if (currentMode == LauncherMode.FOCUS_ONLY) {
+                                _exitToPhoneLauncherEvent.tryEmit(Unit)
+                            }
                         }
                         is TollPurpose.TemporaryPass -> {
+                            val endElapsed = SystemClock.elapsedRealtime() + LockState.TEMP_PASS_DURATION_MS
+                            LockGuardService.notifyTempPassGranted(purpose.packageName, endElapsed)
                             val granted = lockRepo.grantTemporaryPass(purpose.packageName)
                             if (granted) {
                                 _tempPassRemainingMs.value = LockState.TEMP_PASS_DURATION_MS
+                            } else {
+                                LockGuardService.notifyTempPassCleared()
                             }
                             _isTempPassPickerOpen.value = false
                             tollManager.acknowledgeUnlocked()
                             if (granted) {
-                                appsRepo.launchApp(purpose.packageName)
+                                // Brief yield so AdActivity completes teardown before MainActivity launches the pass app.
+                                delay(300L)
+                                _launchAppEvent.tryEmit(purpose.packageName)
                             }
                         }
                     }
@@ -197,6 +221,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         lockRepo.unlockNaturally()
                         LockGuardService.stop(app)
                         tollManager.cancelSequence()
+                        if (current.launcherMode == LauncherMode.FOCUS_ONLY) {
+                            _exitToPhoneLauncherEvent.tryEmit(Unit)
+                        }
                     }
                 } else {
                     _remainingMs.value = 0L
@@ -217,15 +244,31 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val stillLocked = lockRepo.restoreAfterRebootIfNeeded()
             val current = lockRepo.getCurrentState()
             if (stillLocked && current.isLocked) {
+                val nowElapsed = SystemClock.elapsedRealtime()
+                val bootCount = lockRepo.currentBootCount()
                 val remaining = LockTimerMath.computeRemainingMs(
                     isLocked = true,
                     lockEndElapsedRealtimeMs = current.lockEndElapsedRealtimeMs,
                     savedRemainingMs = current.remainingDurationMs,
                     savedBootCount = current.savedBootCount,
-                    currentElapsedRealtimeMs = SystemClock.elapsedRealtime(),
-                    currentBootCount = lockRepo.currentBootCount(),
+                    currentElapsedRealtimeMs = nowElapsed,
+                    currentBootCount = bootCount,
                 )
                 _remainingMs.value = remaining
+                val tempRemaining = LockTimerMath.computeTempPassRemainingMs(
+                    tempPassPackage = current.tempPassPackage,
+                    tempPassEndElapsedRealtimeMs = current.tempPassEndElapsedRealtimeMs,
+                    tempPassBootCount = current.tempPassBootCount,
+                    currentElapsedRealtimeMs = nowElapsed,
+                    currentBootCount = bootCount,
+                )
+                _tempPassRemainingMs.value = tempRemaining
+                if (tempRemaining > 0L && !current.tempPassPackage.isNullOrBlank()) {
+                    LockGuardService.notifyTempPassGranted(
+                        current.tempPassPackage,
+                        current.tempPassEndElapsedRealtimeMs,
+                    )
+                }
                 if (remaining > 0L) {
                     LockGuardService.start(app)
                 } else {
@@ -244,9 +287,36 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun getDefaultSuggestedEssentials(): List<String> = appsRepo.detectDefaultEssentials()
 
-    fun completeOnboarding(favorites: List<String>, essentials: List<String>) {
+    fun completeOnboarding(
+        favorites: List<String>,
+        essentials: List<String>,
+        userName: String = "",
+        focusGoal: FocusGoal? = null,
+        defaultDurationMinutes: Int? = null,
+    ) {
         viewModelScope.launch {
-            lockRepo.completeOnboarding(favorites, essentials)
+            lockRepo.completeOnboarding(
+                favorites = favorites,
+                essentials = essentials,
+                userName = userName,
+                focusGoal = focusGoal,
+                defaultDurationMinutes = defaultDurationMinutes,
+            )
+        }
+    }
+
+    fun updateUserProfile(name: String, goal: FocusGoal?) {
+        viewModelScope.launch {
+            lockRepo.setUserProfile(name, goal)
+        }
+    }
+
+    fun restartOnboarding() {
+        _isSettingsOpen.value = false
+        _isAppDrawerOpen.value = false
+        _isStartLockSheetOpen.value = false
+        viewModelScope.launch {
+            lockRepo.resetOnboarding()
         }
     }
 
@@ -306,7 +376,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun startDumbPhoneMode(durationMinutes: Int) {
         val perms = permissionChecker.checkStatus()
         _permissions.value = perms
-        if (!perms.allCoreGranted) return
+        val mode = _uiState.value.lockState.launcherMode
+        if (!perms.isReadyForLock(mode)) return
 
         val durationMs = durationMinutes.coerceAtLeast(1) * 60_000L
         viewModelScope.launch {
@@ -363,11 +434,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
         _isTempPassPickerOpen.value = false
         if (lockState.hasFreeTempPass) {
+            val endElapsed = SystemClock.elapsedRealtime() + LockState.TEMP_PASS_DURATION_MS
+            LockGuardService.notifyTempPassGranted(appInfo.packageName, endElapsed)
             viewModelScope.launch {
                 val granted = lockRepo.grantTemporaryPass(appInfo.packageName)
                 if (granted) {
                     _tempPassRemainingMs.value = LockState.TEMP_PASS_DURATION_MS
-                    appsRepo.launchApp(appInfo.packageName)
+                    _launchAppEvent.tryEmit(appInfo.packageName)
+                } else {
+                    LockGuardService.notifyTempPassCleared()
                 }
             }
         } else {
@@ -411,6 +486,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { lockRepo.setDoubleTapDimEnabled(enabled) }
     }
 
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { lockRepo.setThemeMode(mode) }
+    }
+
+    fun setLauncherMode(mode: LauncherMode) {
+        viewModelScope.launch { lockRepo.setLauncherMode(mode) }
+    }
+
     fun updateSchedule(
         enabled: Boolean,
         startMinutes: Int,
@@ -435,5 +518,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val clock = now.format(DateTimeFormatter.ofPattern(clockPattern, Locale.getDefault()))
         val date = now.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()))
         return clock to date
+    }
+
+    companion object {
+        fun formatGreeting(userName: String, hourOfDay: Int): String {
+            val trimmed = userName.trim()
+            if (trimmed.isEmpty()) return ""
+            val prefix = when (hourOfDay) {
+                in 5..11 -> "Good morning"
+                in 12..16 -> "Good afternoon"
+                else -> "Good evening"
+            }
+            return "$prefix, $trimmed"
+        }
     }
 }

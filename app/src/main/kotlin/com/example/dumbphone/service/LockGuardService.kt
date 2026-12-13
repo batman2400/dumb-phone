@@ -11,6 +11,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
@@ -26,7 +27,10 @@ import androidx.core.content.ContextCompat
 import com.example.dumbphone.DumbPhoneApp
 import com.example.dumbphone.MainActivity
 import com.example.dumbphone.R
+import com.example.dumbphone.ads.RewardedTollState
+import com.example.dumbphone.data.preferences.LauncherMode
 import com.example.dumbphone.data.preferences.LockTimerMath
+import com.example.dumbphone.data.preferences.ThemeMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -132,7 +136,13 @@ class LockGuardService : Service() {
                 if (remainingMs <= 0L) {
                     repo.unlockNaturally()
                     removeShieldOverlay()
-                    bringMainActivityToFront()
+                    if (state.launcherMode == LauncherMode.ALWAYS_ON ||
+                        app.permissionChecker.isDefaultHomeLauncher()
+                    ) {
+                        bringMainActivityToFront()
+                    } else {
+                        returnToSystemHomeLauncher()
+                    }
                     stopSelf()
                     break
                 }
@@ -145,6 +155,12 @@ class LockGuardService : Service() {
                 }
 
                 val nowElapsed = SystemClock.elapsedRealtime()
+                val fastPkg = fastTempPassPackage
+                val fastRemaining = if (!fastPkg.isNullOrBlank()) {
+                    (fastTempPassEndElapsedMs - nowElapsed).coerceAtLeast(0L)
+                } else {
+                    0L
+                }
                 val tempPassRemainingMs = LockTimerMath.computeTempPassRemainingMs(
                     tempPassPackage = state.tempPassPackage,
                     tempPassEndElapsedRealtimeMs = state.tempPassEndElapsedRealtimeMs,
@@ -152,26 +168,36 @@ class LockGuardService : Service() {
                     currentElapsedRealtimeMs = nowElapsed,
                     currentBootCount = currentBoot,
                 )
-                if (!state.tempPassPackage.isNullOrBlank() && tempPassRemainingMs <= 0L) {
+                if (!state.tempPassPackage.isNullOrBlank() && tempPassRemainingMs <= 0L && fastRemaining <= 0L) {
                     repo.clearTemporaryPass()
                 }
-                val activeTempPkg = if (tempPassRemainingMs > 0L) state.tempPassPackage else null
+                val activeTempPkg = when {
+                    fastRemaining > 0L -> fastPkg
+                    tempPassRemainingMs > 0L -> state.tempPassPackage
+                    else -> null
+                }
 
                 val foregroundPackage = queryCurrentForegroundPackage()
-                val allowed = LockGuardPolicy.isPackageAllowed(
-                    packageName = foregroundPackage,
-                    ownPackage = packageName,
-                    essentialPackages = state.essentialPackages.toSet(),
-                    defaultDialerPackage = getDefaultDialerSafely(),
-                    activeImePackage = getActiveImePackageSafely(),
-                    tempAllowedPackage = activeTempPkg,
-                )
+                val isShowingAd = app.rewardedTollManager.stateFlow.value is RewardedTollState.ShowingAd
+                val allowed = if (isShowingAd && !LockGuardPolicy.isHardBlocked(foregroundPackage)) {
+                    true
+                } else {
+                    LockGuardPolicy.isPackageAllowed(
+                        packageName = foregroundPackage,
+                        ownPackage = packageName,
+                        essentialPackages = state.essentialPackages.toSet(),
+                        defaultDialerPackage = getDefaultDialerSafely(),
+                        activeImePackage = getActiveImePackageSafely(),
+                        tempAllowedPackage = activeTempPkg,
+                    )
+                }
 
                 if (!allowed) {
-                    val nowElapsed = SystemClock.elapsedRealtime()
-                    if (nowElapsed - lastBlockTriggerElapsedMs >= BLOCK_DEBOUNCE_MS) {
-                        lastBlockTriggerElapsedMs = nowElapsed
-                        showShieldOverlayBriefly()
+                    val nowBlockElapsed = SystemClock.elapsedRealtime()
+                    if (nowBlockElapsed - lastBlockTriggerElapsedMs >= BLOCK_DEBOUNCE_MS) {
+                        lastBlockTriggerElapsedMs = nowBlockElapsed
+                        val shieldColor = resolveShieldColor(state.themeMode)
+                        showShieldOverlayBriefly(shieldColor)
                         bringMainActivityToFront()
                     }
                 }
@@ -215,10 +241,22 @@ class LockGuardService : Service() {
         return lastKnownForegroundPackage
     }
 
-    private fun showShieldOverlayBriefly() {
+    private fun resolveShieldColor(themeMode: ThemeMode): Int {
+        val isDark = when (themeMode) {
+            ThemeMode.DARK -> true
+            ThemeMode.LIGHT -> false
+            ThemeMode.SYSTEM -> {
+                val nightFlags = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+                nightFlags == Configuration.UI_MODE_NIGHT_YES
+            }
+        }
+        return if (isDark) Color.BLACK else Color.WHITE
+    }
+
+    private fun showShieldOverlayBriefly(shieldColor: Int) {
         if (!Settings.canDrawOverlays(this)) return
         serviceScope.launch(Dispatchers.Main) {
-            attachShieldOverlay()
+            attachShieldOverlay(shieldColor)
             shieldDismissJob?.cancel()
             shieldDismissJob = serviceScope.launch(Dispatchers.Main) {
                 delay(SHIELD_DURATION_MS)
@@ -227,7 +265,7 @@ class LockGuardService : Service() {
         }
     }
 
-    private fun attachShieldOverlay() {
+    private fun attachShieldOverlay(shieldColor: Int) {
         if (shieldView != null) return
         val wm = windowManager ?: return
         val params = WindowManager.LayoutParams(
@@ -243,7 +281,7 @@ class LockGuardService : Service() {
         }
 
         val overlay = View(this).apply {
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(shieldColor)
         }
         try {
             wm.addView(overlay, params)
@@ -269,6 +307,17 @@ class LockGuardService : Service() {
                 windowManager?.removeView(view)
             } catch (_: Exception) {
             }
+        }
+    }
+
+    private fun returnToSystemHomeLauncher() {
+        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            startActivity(homeIntent)
+        } catch (_: Exception) {
         }
     }
 
@@ -373,6 +422,26 @@ class LockGuardService : Service() {
 
         @Volatile
         private var activeInstance: LockGuardService? = null
+
+        @Volatile
+        private var fastTempPassPackage: String? = null
+
+        @Volatile
+        private var fastTempPassEndElapsedMs: Long = 0L
+
+        fun notifyTempPassGranted(packageName: String, endElapsedMs: Long) {
+            fastTempPassPackage = packageName
+            fastTempPassEndElapsedMs = endElapsedMs
+        }
+
+        fun notifyTempPassCleared() {
+            fastTempPassPackage = null
+            fastTempPassEndElapsedMs = 0L
+        }
+
+        fun notifyForegroundSelf(packageName: String) {
+            activeInstance?.lastKnownForegroundPackage = packageName
+        }
 
         fun start(context: Context) {
             val intent = Intent(context, LockGuardService::class.java)

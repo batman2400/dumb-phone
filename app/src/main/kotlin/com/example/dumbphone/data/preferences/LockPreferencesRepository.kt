@@ -26,6 +26,27 @@ private val Context.dumbPhoneDataStore: DataStore<Preferences> by preferencesDat
     name = "dumb_phone_prefs",
 )
 
+enum class ThemeMode {
+    DARK,
+    LIGHT,
+    SYSTEM,
+}
+
+enum class LauncherMode {
+    ALWAYS_ON,
+    FOCUS_ONLY,
+}
+
+enum class FocusGoal(
+    val title: String,
+    val subtitle: String,
+) {
+    DEEP_WORK("Deep work", "Stay focused during study or work blocks"),
+    LESS_SCROLLING("Less scrolling", "Break autopilot app-checking habits"),
+    MINDFUL_EVENINGS("Calm evenings", "Wind down without screens before bed"),
+    DIGITAL_DETOX("Full reset", "Keep only essentials within reach"),
+}
+
 /**
  * Immutable snapshot of persisted lock, toll, and launcher configuration state.
  */
@@ -51,6 +72,10 @@ data class LockState(
     val scheduleDaysMask: Int = ScheduleMath.ALL_DAYS_MASK,
     val activeScheduleWindowKey: String? = null,
     val suppressedScheduleWindowKey: String? = null,
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val launcherMode: LauncherMode = LauncherMode.ALWAYS_ON,
+    val userName: String = "",
+    val focusGoal: FocusGoal? = null,
 ) {
     /** Number of rewarded ads required for the next early exit attempt today. */
     val nextEarlyExitCost: Int get() = dailyExitCount + 1
@@ -182,6 +207,10 @@ class LockPreferencesRepository(private val context: Context) {
         val SCHEDULE_DAYS_MASK = intPreferencesKey("schedule_days_mask")
         val ACTIVE_SCHEDULE_WINDOW_KEY = stringPreferencesKey("active_schedule_window_key")
         val SUPPRESSED_SCHEDULE_WINDOW_KEY = stringPreferencesKey("suppressed_schedule_window_key")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val LAUNCHER_MODE = stringPreferencesKey("launcher_mode")
+        val USER_NAME = stringPreferencesKey("user_name")
+        val FOCUS_GOAL = stringPreferencesKey("focus_goal")
     }
 
     private val dataStore = context.dumbPhoneDataStore
@@ -259,6 +288,7 @@ class LockPreferencesRepository(private val context: Context) {
      * Completes a lock session naturally when the countdown reaches zero. Does not affect [dailyExitCount].
      */
     suspend fun unlockNaturally() {
+        com.example.dumbphone.service.LockGuardService.notifyTempPassCleared()
         dataStore.edit { prefs ->
             prefs[Keys.IS_LOCKED] = false
             prefs[Keys.LOCK_END_ELAPSED_MS] = 0L
@@ -274,6 +304,7 @@ class LockPreferencesRepository(private val context: Context) {
      * If unlocked during a scheduled window, suppresses re-locking for that window only.
      */
     suspend fun unlockEarlyAndIncrementExitCount() {
+        com.example.dumbphone.service.LockGuardService.notifyTempPassCleared()
         val today = LocalDate.now().toEpochDay()
         dataStore.edit { prefs ->
             val lastReset = prefs[Keys.LAST_RESET_EPOCH_DAY] ?: today
@@ -335,6 +366,7 @@ class LockPreferencesRepository(private val context: Context) {
     }
 
     suspend fun clearTemporaryPass() {
+        com.example.dumbphone.service.LockGuardService.notifyTempPassCleared()
         dataStore.edit { prefs ->
             prefs[Keys.TEMP_PASS_PACKAGE] = ""
             prefs[Keys.TEMP_PASS_END_ELAPSED_MS] = 0L
@@ -409,15 +441,36 @@ class LockPreferencesRepository(private val context: Context) {
     suspend fun completeOnboarding(
         favorites: List<String>,
         essentials: List<String>,
+        userName: String = "",
+        focusGoal: FocusGoal? = null,
+        defaultDurationMinutes: Int? = null,
     ) {
         val today = LocalDate.now().toEpochDay()
         dataStore.edit { prefs ->
             prefs[Keys.ONBOARDING_COMPLETED] = true
             prefs[Keys.FAVORITE_PACKAGES] = encodePackageList(favorites.take(8))
             prefs[Keys.ESSENTIAL_PACKAGES] = encodePackageList(essentials.take(6))
+            prefs[Keys.USER_NAME] = userName.trim().take(32)
+            prefs[Keys.FOCUS_GOAL] = focusGoal?.name.orEmpty()
+            if (defaultDurationMinutes != null) {
+                prefs[Keys.DEFAULT_DURATION_MINUTES] = defaultDurationMinutes.coerceIn(1, 24 * 60)
+            }
             if (prefs[Keys.LAST_RESET_EPOCH_DAY] == null) {
                 prefs[Keys.LAST_RESET_EPOCH_DAY] = today
             }
+        }
+    }
+
+    suspend fun setUserProfile(name: String, goal: FocusGoal?) {
+        dataStore.edit { prefs ->
+            prefs[Keys.USER_NAME] = name.trim().take(32)
+            prefs[Keys.FOCUS_GOAL] = goal?.name.orEmpty()
+        }
+    }
+
+    suspend fun resetOnboarding() {
+        dataStore.edit { prefs ->
+            prefs[Keys.ONBOARDING_COMPLETED] = false
         }
     }
 
@@ -488,6 +541,18 @@ class LockPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setThemeMode(mode: ThemeMode) {
+        dataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun setLauncherMode(mode: LauncherMode) {
+        dataStore.edit { prefs ->
+            prefs[Keys.LAUNCHER_MODE] = mode.name
+        }
+    }
+
     fun currentBootCount(): Int = readBootCount()
 
     private fun readBootCount(): Int = try {
@@ -520,6 +585,16 @@ class LockPreferencesRepository(private val context: Context) {
             scheduleDaysMask = this[Keys.SCHEDULE_DAYS_MASK] ?: ScheduleMath.ALL_DAYS_MASK,
             activeScheduleWindowKey = this[Keys.ACTIVE_SCHEDULE_WINDOW_KEY]?.takeIf { it.isNotBlank() },
             suppressedScheduleWindowKey = this[Keys.SUPPRESSED_SCHEDULE_WINDOW_KEY]?.takeIf { it.isNotBlank() },
+            themeMode = this[Keys.THEME_MODE]?.let { raw ->
+                runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.DARK)
+            } ?: ThemeMode.DARK,
+            launcherMode = this[Keys.LAUNCHER_MODE]?.let { raw ->
+                runCatching { LauncherMode.valueOf(raw) }.getOrDefault(LauncherMode.ALWAYS_ON)
+            } ?: LauncherMode.ALWAYS_ON,
+            userName = this[Keys.USER_NAME].orEmpty(),
+            focusGoal = this[Keys.FOCUS_GOAL]?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching { FocusGoal.valueOf(raw) }.getOrNull()
+            },
         )
     }
 

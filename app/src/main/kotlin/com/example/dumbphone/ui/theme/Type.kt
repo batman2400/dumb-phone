@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.sp
 
 /**
  * Tabular monospace numerals for clocks/countdowns paired with clean geometric sans-serif labels.
+ * Colors are intentionally unspecified here so screens apply [MonoTheme.colors] dynamically.
  */
 object MonoTextStyles {
     val ClockLarge = TextStyle(
@@ -17,7 +18,6 @@ object MonoTextStyles {
         lineHeight = 62.sp,
         letterSpacing = (-1).sp,
         fontFeatureSettings = "tnum",
-        color = PureWhite,
     )
 
     val CountdownLarge = TextStyle(
@@ -27,7 +27,6 @@ object MonoTextStyles {
         lineHeight = 46.sp,
         letterSpacing = 1.sp,
         fontFeatureSettings = "tnum",
-        color = PureWhite,
     )
 
     val CounterSmall = TextStyle(
@@ -37,7 +36,6 @@ object MonoTextStyles {
         lineHeight = 18.sp,
         letterSpacing = 0.4.sp,
         fontFeatureSettings = "tnum",
-        color = MutedGray,
     )
 
     val FavoriteApp = TextStyle(
@@ -46,7 +44,6 @@ object MonoTextStyles {
         fontSize = 22.sp,
         lineHeight = 30.sp,
         letterSpacing = 0.2.sp,
-        color = PureWhite,
     )
 
     val DrawerApp = TextStyle(
@@ -54,7 +51,6 @@ object MonoTextStyles {
         fontWeight = FontWeight.Normal,
         fontSize = 18.sp,
         lineHeight = 24.sp,
-        color = PureWhite,
     )
 
     val SectionTitle = TextStyle(
@@ -63,7 +59,6 @@ object MonoTextStyles {
         fontSize = 12.sp,
         lineHeight = 16.sp,
         letterSpacing = 1.2.sp,
-        color = MutedGray,
     )
 }
 
@@ -73,28 +68,24 @@ val DumbPhoneTypography = Typography(
         fontWeight = FontWeight.Medium,
         fontSize = 22.sp,
         lineHeight = 28.sp,
-        color = PureWhite,
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
         fontSize = 16.sp,
         lineHeight = 22.sp,
-        color = PureWhite,
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
         lineHeight = 22.sp,
-        color = SoftWhite,
     ),
     bodySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
         lineHeight = 19.sp,
-        color = MutedGray,
     ),
     labelLarge = TextStyle(
         fontFamily = FontFamily.Monospace,

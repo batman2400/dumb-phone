@@ -24,9 +24,16 @@ object LockGuardPolicy {
         "com.android.phone",
         "com.android.incallui",
         "com.samsung.android.incallui",
+        "com.samsung.android.dialer",
         "com.google.android.dialer",
         "com.android.emergency",
         "com.android.systemui",
+        "com.google.android.gms",
+        "com.google.android.permissioncontroller",
+        "com.android.permissioncontroller",
+        "com.samsung.android.biometrics.app.setting",
+        "android",
+        "com.android.intentresolver",
     )
 
     fun isHardBlocked(packageName: String?): Boolean =

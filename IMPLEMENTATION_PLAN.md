@@ -212,5 +212,6 @@ Remote `origin` (`https://github.com/batman2400/dumb-phone.git`) is already conf
 - [ ] Midnight reset (`00:00` local) resets `dailyExitCount = 0` and `dailyTempPassCount = 0` via `WorkManager`, lifecycle, and broadcast checks
 - [ ] Temporary App Pass grants 1 free 5-minute emergency pass/day + up to 2 single-ad 5-minute passes/day while keeping `Settings` / Play Store hard-blocked
 - [ ] Daily Scheduled Dumb Phone Mode auto-activates during configured hours & days (same-day or overnight) and suppresses re-lock only for the current window after an early exit
+- [ ] Appearance supports monochrome Dark (`#000000`), Light (`#FFFFFF`), and System modes; Launcher Mode supports Always-On and Focus-Only (auto-exiting to regular launcher when timer ends)
 - [ ] Early exit discloses `N = dailyExitCount + 1` neutrally, enforces sequential rewarded ads (`Ad X of N`), aborts on early dismiss, and falls back to `60s × N` (`FLAG_KEEP_SCREEN_ON`, `ON_PAUSE` reset) when offline
 - [ ] All JVM unit tests pass and `Pixel_9_Pro` emulator verification completes cleanly

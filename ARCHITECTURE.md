@@ -273,13 +273,19 @@ When a blocked package is detected:
 ## 8. UI/UX Monochrome Design System
 
 ### Color Tokens
-| Token | Hex | Usage |
-| :--- | :--- | :--- |
-| `PureBlack` | `#000000` | Screen, sheet, drawer, and system bar backgrounds |
-| `PureWhite` | `#FFFFFF` | Clock, primary app labels, primary borders, active text |
-| `MutedGray` | `#888888` | Date, exit-cost pill, secondary hints, muted `[ Exit Early ]` |
-| `HairlineGray` | `#222222` | 1dp dividers, subtle outlines, inactive chip borders |
-| `AlertRed` | `#FF5555` | Early-exit confirmation warning, early-dismissal notice, missing permission alert |
+Supports **Dark** (`#000000` AMOLED, default), **Light** (`#FFFFFF` high-contrast e-ink monochrome), and **System** appearance modes via `MonoTheme.colors`, with matching dynamic status/navigation bar styles and overlay shield colors:
+
+| Token | Dark Hex | Light Hex | Usage |
+| :--- | :--- | :--- | :--- |
+| `background` | `#000000` | `#FFFFFF` | Screen, sheet, drawer, and system bar backgrounds |
+| `foreground` | `#FFFFFF` | `#000000` | Clock, primary app labels, primary borders, active text |
+| `muted` | `#888888` | `#666666` | Date, exit-cost pill, secondary hints, muted `[ Exit Early ]` |
+| `hairline` | `#222222` | `#DDDDDD` | 1dp dividers, subtle outlines, inactive chip borders |
+| `alert` | `#FF5555` | `#CC2222` | Early-exit confirmation warning, early-dismissal notice, missing permission alert |
+
+### Launcher Modes (`Always-On` vs `Focus-Only`)
+* **`Always-On`:** Replaces the system Default Home App 24/7 (`ROLE_HOME`). Unlocked `Exit` opens Android's Home App switcher.
+* **`Focus-Only`:** Keeps the user's regular phone launcher as Android's Default Home App (requiring only Usage Access + Display Over Other Apps). While a timer or schedule is active, `LockGuardService` blocks the regular launcher too; as soon as the timer ends or early exit completes, Dumb Phone stops guarding and automatically returns the user to their regular launcher.
 
 ### Typography & Component Rules
 * **Clock & Timers:** `FontFamily.Monospace` with `fontFeatureSettings = "tnum"` (tabular numerals) so countdown digits never jitter horizontally; clock respects `DateFormat.is24HourFormat(context)`.

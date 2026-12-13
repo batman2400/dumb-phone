@@ -1,8 +1,12 @@
 package com.example.dumbphone.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,21 +29,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.dumbphone.data.apps.AppInfo
 import com.example.dumbphone.data.permissions.PermissionStatus
-import com.example.dumbphone.ui.theme.AlertRed
-import com.example.dumbphone.ui.theme.HairlineGray
+import com.example.dumbphone.data.preferences.LauncherMode
+import com.example.dumbphone.ui.theme.MonoButtonShape
+import com.example.dumbphone.ui.theme.MonoCardShape
 import com.example.dumbphone.ui.theme.MonoHairlineDivider
+import com.example.dumbphone.ui.theme.MonoMotion
 import com.example.dumbphone.ui.theme.MonoOutlinedButton
+import com.example.dumbphone.ui.theme.MonoPill
+import com.example.dumbphone.ui.theme.MonoPillShape
 import com.example.dumbphone.ui.theme.MonoPrimaryButton
 import com.example.dumbphone.ui.theme.MonoTextStyles
-import com.example.dumbphone.ui.theme.MutedGray
-import com.example.dumbphone.ui.theme.PureBlack
-import com.example.dumbphone.ui.theme.PureWhite
-import com.example.dumbphone.ui.theme.SoftWhite
+import com.example.dumbphone.ui.theme.MonoTheme
+import com.example.dumbphone.ui.theme.pressScale
 import java.util.Locale
 
 private val PRESET_MINUTES = listOf(30, 60, 120, 240)
@@ -49,14 +57,18 @@ private val PRESET_MINUTES = listOf(30, 60, 120, 240)
 fun StartLockBottomSheet(
     defaultDurationMinutes: Int,
     nextExitCost: Int,
+    launcherMode: LauncherMode,
     essentialApps: List<AppInfo>,
     permissions: PermissionStatus,
+    showRestrictedSettingsHint: Boolean,
     onRequestDefaultHome: () -> Unit,
     onRequestUsageAccess: () -> Unit,
     onRequestOverlay: () -> Unit,
+    onOpenAppInfo: () -> Unit,
     onConfirmLock: (durationMinutes: Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val palette = MonoTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var isCustomSelected by remember {
         mutableStateOf(defaultDurationMinutes !in PRESET_MINUTES)
@@ -76,37 +88,51 @@ fun StartLockBottomSheet(
     } else {
         selectedPresetMinutes
     }
+    val readyForLock = permissions.isReadyForLock(launcherMode)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = PureBlack,
-        contentColor = PureWhite,
+        containerColor = palette.background,
+        contentColor = palette.foreground,
         dragHandle = null,
-        shape = RoundedCornerShape(0.dp),
+        shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, HairlineGray)
-                .background(PureBlack)
+                .border(
+                    1.dp,
+                    palette.hairline,
+                    RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+                )
+                .background(palette.background)
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 22.dp),
         ) {
             Text(
                 text = "ENTER DUMB PHONE MODE",
-                style = MonoTextStyles.SectionTitle.copy(color = PureWhite),
+                style = MonoTextStyles.SectionTitle.copy(color = palette.foreground),
             )
             Spacer(modifier = Modifier.height(6.dp))
+            val modeLine = if (launcherMode == LauncherMode.FOCUS_ONLY) {
+                "Focus-Only: returns to your regular launcher when timer ends. Early exit costs $nextExitCost ${if (nextExitCost == 1) "ad" else "ads"}."
+            } else {
+                "Only Essential Apps remain accessible until the timer ends. Early exit costs $nextExitCost ${if (nextExitCost == 1) "ad" else "ads"} today."
+            }
             Text(
-                text = "Only Essential Apps remain accessible until the timer ends. Early exit costs $nextExitCost ${if (nextExitCost == 1) "ad" else "ads"} today.",
+                text = modeLine,
                 fontFamily = FontFamily.SansSerif,
                 fontSize = 13.sp,
-                color = MutedGray,
+                lineHeight = 18.sp,
+                color = palette.muted,
             )
 
             Spacer(modifier = Modifier.height(18.dp))
-            Text(text = "DURATION", style = MonoTextStyles.SectionTitle)
+            Text(
+                text = "DURATION",
+                style = MonoTextStyles.SectionTitle.copy(color = palette.muted),
+            )
             Spacer(modifier = Modifier.height(10.dp))
 
             Row(
@@ -134,40 +160,46 @@ fun StartLockBottomSheet(
                 )
             }
 
-            if (isCustomSelected) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, HairlineGray, RoundedCornerShape(2.dp))
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TimeStepper(
-                        label = "HOURS",
-                        value = customHours,
-                        onDecrement = { customHours = (customHours - 1).coerceAtLeast(0) },
-                        onIncrement = { customHours = (customHours + 1).coerceAtMost(23) },
-                    )
-                    Text(
-                        text = String.format(Locale.US, "%02d:%02d", customHours, customMinutes),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 24.sp,
-                        color = PureWhite,
-                    )
-                    TimeStepper(
-                        label = "MINS",
-                        value = customMinutes,
-                        onDecrement = {
-                            val next = customMinutes - 5
-                            customMinutes = if (next < 0) 55 else next
-                        },
-                        onIncrement = {
-                            val next = customMinutes + 5
-                            customMinutes = if (next >= 60) 0 else next
-                        },
-                    )
+            AnimatedVisibility(
+                visible = isCustomSelected,
+                enter = MonoMotion.calmExpandVertically(),
+                exit = MonoMotion.calmShrinkVertically(),
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MonoCardShape)
+                            .background(palette.surfaceSubtle, MonoCardShape)
+                            .border(1.dp, palette.hairline, MonoCardShape)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TimeStepper(
+                            label = "HOURS",
+                            onDecrement = { customHours = (customHours - 1).coerceAtLeast(0) },
+                            onIncrement = { customHours = (customHours + 1).coerceAtMost(23) },
+                        )
+                        Text(
+                            text = String.format(Locale.US, "%02d:%02d", customHours, customMinutes),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 24.sp,
+                            color = palette.foreground,
+                        )
+                        TimeStepper(
+                            label = "MINS",
+                            onDecrement = {
+                                val next = customMinutes - 5
+                                customMinutes = if (next < 0) 55 else next
+                            },
+                            onIncrement = {
+                                val next = customMinutes + 5
+                                customMinutes = if (next >= 60) 0 else next
+                            },
+                        )
+                    }
                 }
             }
 
@@ -181,42 +213,74 @@ fun StartLockBottomSheet(
                 text = "Essentials allowed: $essentialsLabel",
                 fontFamily = FontFamily.SansSerif,
                 fontSize = 12.sp,
-                color = SoftWhite,
+                color = palette.secondary,
             )
 
-            if (!permissions.allCoreGranted) {
-                Spacer(modifier = Modifier.height(16.dp))
-                MonoHairlineDivider()
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "Grant all 3 required permissions to lock:",
-                    fontFamily = FontFamily.SansSerif,
-                    fontSize = 13.sp,
-                    color = AlertRed,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                if (!permissions.isDefaultHome) {
-                    MissingPermissionLink("Set as Default Home App", onRequestDefaultHome)
-                }
-                if (!permissions.hasUsageAccess) {
-                    MissingPermissionLink("Grant Usage Access", onRequestUsageAccess)
-                }
-                if (!permissions.hasOverlayPermission) {
-                    MissingPermissionLink("Allow Display Over Other Apps", onRequestOverlay)
+            AnimatedVisibility(
+                visible = !readyForLock,
+                enter = MonoMotion.calmExpandVertically(),
+                exit = MonoMotion.calmShrinkVertically(),
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    MonoHairlineDivider()
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Grant required permissions to lock:",
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 13.sp,
+                        color = palette.alert,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (launcherMode == LauncherMode.ALWAYS_ON && !permissions.isDefaultHome) {
+                        MissingPermissionLink("Set as Default Home App", onRequestDefaultHome)
+                    }
+                    if (!permissions.hasUsageAccess) {
+                        MissingPermissionLink("Grant Usage Access", onRequestUsageAccess)
+                    }
+                    if (!permissions.hasOverlayPermission) {
+                        MissingPermissionLink("Allow Display Over Other Apps", onRequestOverlay)
+                    }
+                    if (showRestrictedSettingsHint && !permissions.hasUsageAccess) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onOpenAppInfo)
+                                .padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Greyed out? Open App Info -> ⋮ -> Allow restricted settings",
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 11.sp,
+                                color = palette.muted,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp),
+                            )
+                            MonoPill(
+                                text = "App Info",
+                                borderColor = palette.hairline,
+                                textColor = palette.foreground,
+                            )
+                        }
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(20.dp))
             MonoPrimaryButton(
-                text = "[ LOCK NOW ]",
-                enabled = permissions.allCoreGranted,
+                text = "Lock Now",
+                enabled = readyForLock,
                 onClick = { onConfirmLock(effectiveMinutes) },
             )
             Spacer(modifier = Modifier.height(8.dp))
             MonoOutlinedButton(
                 text = "Cancel",
-                borderColor = HairlineGray,
-                textColor = MutedGray,
+                borderColor = palette.hairline,
+                textColor = palette.muted,
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -231,19 +295,40 @@ private fun DurationChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val palette = MonoTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val bg by animateColorAsState(
+        targetValue = if (selected) palette.foreground else palette.background,
+        animationSpec = tween(MonoMotion.DurationQuick),
+        label = "durationBg",
+    )
+    val border by animateColorAsState(
+        targetValue = if (selected) palette.foreground else palette.hairline,
+        animationSpec = tween(MonoMotion.DurationQuick),
+        label = "durationBorder",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) palette.background else palette.muted,
+        animationSpec = tween(MonoMotion.DurationQuick),
+        label = "durationFg",
+    )
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .border(1.dp, if (selected) PureWhite else HairlineGray, RoundedCornerShape(2.dp))
-            .background(if (selected) PureWhite else PureBlack)
-            .clickable(onClick = onClick)
+            .pressScale(interactionSource)
+            .clip(MonoButtonShape)
+            .background(bg, MonoButtonShape)
+            .border(1.dp, border, MonoButtonShape)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(vertical = 10.dp),
     ) {
         Text(
             text = label,
             fontFamily = FontFamily.Monospace,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             fontSize = 13.sp,
-            color = if (selected) PureBlack else MutedGray,
+            color = fg,
         )
     }
 }
@@ -251,29 +336,46 @@ private fun DurationChip(
 @Composable
 private fun TimeStepper(
     label: String,
-    value: Int,
     onDecrement: () -> Unit,
     onIncrement: () -> Unit,
 ) {
+    val palette = MonoTheme.colors
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = label, style = MonoTextStyles.SectionTitle)
+        Text(
+            text = label,
+            style = MonoTextStyles.SectionTitle.copy(color = palette.muted),
+        )
         Spacer(modifier = Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = "[ - ]",
-                fontFamily = FontFamily.Monospace,
-                fontSize = 14.sp,
-                color = PureWhite,
-                modifier = Modifier.clickable(onClick = onDecrement).padding(4.dp),
-            )
-            Text(
-                text = "[ + ]",
-                fontFamily = FontFamily.Monospace,
-                fontSize = 14.sp,
-                color = PureWhite,
-                modifier = Modifier.clickable(onClick = onIncrement).padding(4.dp),
-            )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StepperButton(symbol = "−", onClick = onDecrement)
+            StepperButton(symbol = "+", onClick = onIncrement)
         }
+    }
+}
+
+@Composable
+private fun StepperButton(
+    symbol: String,
+    onClick: () -> Unit,
+) {
+    val palette = MonoTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .pressScale(interactionSource, pressedScale = 0.94f)
+            .clip(MonoPillShape)
+            .background(palette.background, MonoPillShape)
+            .border(1.dp, palette.hairline, MonoPillShape)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Text(
+            text = symbol,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 15.sp,
+            color = palette.foreground,
+        )
     }
 }
 
@@ -282,24 +384,25 @@ private fun MissingPermissionLink(
     label: String,
     onClick: () -> Unit,
 ) {
+    val palette = MonoTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
             fontFamily = FontFamily.SansSerif,
             fontSize = 13.sp,
-            color = PureWhite,
+            color = palette.foreground,
         )
-        Text(
-            text = "[ GRANT ]",
-            fontFamily = FontFamily.Monospace,
-            fontSize = 12.sp,
-            color = PureWhite,
+        MonoPill(
+            text = "Grant",
+            borderColor = palette.foreground,
+            textColor = palette.foreground,
         )
     }
 }

@@ -1,9 +1,14 @@
 package com.example.dumbphone.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,24 +27,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.dumbphone.data.apps.AppInfo
-import com.example.dumbphone.ui.theme.HairlineGray
+import com.example.dumbphone.ui.theme.MonoMotion
 import com.example.dumbphone.ui.theme.MonoMutedTextButton
 import com.example.dumbphone.ui.theme.MonoPill
 import com.example.dumbphone.ui.theme.MonoPrimaryButton
 import com.example.dumbphone.ui.theme.MonoTextStyles
-import com.example.dumbphone.ui.theme.MutedGray
+import com.example.dumbphone.ui.theme.MonoTheme
 import com.example.dumbphone.ui.theme.PureBlack
-import com.example.dumbphone.ui.theme.PureWhite
+import com.example.dumbphone.ui.theme.pressScale
 
 @Composable
 fun HomeScreen(
     clockText: String,
     dateText: String,
+    greetingText: String,
     nextExitCost: Int,
     scheduleSummary: String?,
     favoriteApps: List<AppInfo>,
@@ -47,16 +54,18 @@ fun HomeScreen(
     isQuickDimActive: Boolean,
     onLaunchApp: (String) -> Unit,
     onOpenDrawer: () -> Unit,
+    onExitLauncher: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenStartLockSheet: () -> Unit,
     onToggleQuickDim: (Boolean) -> Unit,
 ) {
+    val palette = MonoTheme.colors
     var cumulativeDragY by remember { mutableFloatStateOf(0f) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(PureBlack)
+            .background(palette.background)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragStart = { cumulativeDragY = 0f },
@@ -84,25 +93,34 @@ fun HomeScreen(
                 .padding(horizontal = 28.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Top: Clock, Date, and Next Early Exit Toll Pill
+            // Top: Greeting, Clock, Date, and Next Early Exit Toll Pill
             Column {
+                if (greetingText.isNotBlank()) {
+                    Text(
+                        text = greetingText,
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 14.sp,
+                        color = palette.muted,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
                 Text(
                     text = clockText,
-                    style = MonoTextStyles.ClockLarge,
+                    style = MonoTextStyles.ClockLarge.copy(color = palette.foreground),
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = dateText,
                     fontFamily = FontFamily.SansSerif,
                     fontSize = 15.sp,
-                    color = MutedGray,
+                    color = palette.muted,
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 val adWord = if (nextExitCost == 1) "ad" else "ads"
                 MonoPill(
                     text = "Next early exit cost: $nextExitCost $adWord",
-                    borderColor = HairlineGray,
-                    textColor = MutedGray,
+                    borderColor = palette.hairline,
+                    textColor = palette.muted,
                 )
                 if (scheduleSummary != null) {
                     Spacer(modifier = Modifier.height(8.dp))
@@ -110,7 +128,7 @@ fun HomeScreen(
                         text = "Schedule: $scheduleSummary",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 12.sp,
-                        color = MutedGray,
+                        color = palette.muted,
                     )
                 }
             }
@@ -125,33 +143,39 @@ fun HomeScreen(
                         text = "No pinned favorites yet.",
                         fontFamily = FontFamily.SansSerif,
                         fontSize = 16.sp,
-                        color = MutedGray,
+                        color = palette.muted,
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Tap Settings below to choose apps, or swipe up for all apps.",
                         fontFamily = FontFamily.SansSerif,
                         fontSize = 13.sp,
-                        color = MutedGray,
+                        color = palette.muted,
                     )
                 } else {
                     favoriteApps.forEach { app ->
+                        val interactionSource = remember { MutableInteractionSource() }
                         Text(
                             text = app.label,
-                            style = MonoTextStyles.FavoriteApp,
+                            style = MonoTextStyles.FavoriteApp.copy(color = palette.foreground),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onLaunchApp(app.packageName) }
+                                .pressScale(interactionSource, pressedScale = 0.98f)
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null,
+                                    onClick = { onLaunchApp(app.packageName) },
+                                )
                                 .padding(vertical = 10.dp),
                         )
                     }
                 }
             }
 
-            // Bottom: Lock Mode CTA + Apps / Settings triggers
+            // Bottom: Lock Mode CTA + Apps / Exit / Settings triggers
             Column {
                 MonoPrimaryButton(
-                    text = "[ ENTER DUMB PHONE MODE ]",
+                    text = "Enter Dumb Phone Mode",
                     onClick = onOpenStartLockSheet,
                 )
                 Spacer(modifier = Modifier.height(14.dp))
@@ -163,19 +187,28 @@ fun HomeScreen(
                     MonoMutedTextButton(
                         text = "Apps",
                         onClick = onOpenDrawer,
-                        textColor = PureWhite,
+                        textColor = palette.foreground,
+                    )
+                    MonoMutedTextButton(
+                        text = "Exit",
+                        onClick = onExitLauncher,
+                        textColor = palette.muted,
                     )
                     MonoMutedTextButton(
                         text = "Settings",
                         onClick = onOpenSettings,
-                        textColor = MutedGray,
+                        textColor = palette.muted,
                     )
                 }
             }
         }
 
-        // Zero-permission AMOLED Quick-Dim overlay
-        if (isQuickDimActive) {
+        // Zero-permission AMOLED Quick-Dim overlay (always pure black even in Light Mode)
+        AnimatedVisibility(
+            visible = isQuickDimActive,
+            enter = fadeIn(tween(MonoMotion.DurationCalm, easing = MonoMotion.EaseOut)),
+            exit = fadeOut(tween(MonoMotion.DurationQuick, easing = MonoMotion.EaseOut)),
+        ) {
             Box(
                 contentAlignment = Alignment.BottomCenter,
                 modifier = Modifier
@@ -192,7 +225,7 @@ fun HomeScreen(
                     text = "Tap to wake",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
-                    color = HairlineGray,
+                    color = Color(0xFF222222),
                 )
             }
         }

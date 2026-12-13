@@ -170,6 +170,18 @@ class EarlyExitTollEngine {
         return state
     }
 
+    /**
+     * Recovers cleanly if AdMob delivers OnUserEarnedRewardListener slightly after
+     * onAdDismissedFullScreenContent() transitioned the engine into DismissedEarly.
+     */
+    fun onLateRewardEarned(nextAdAlreadyLoaded: Boolean): RewardedTollState {
+        if (state !is RewardedTollState.DismissedEarly) return state
+        return onAdFinished(
+            rewardEarned = true,
+            nextAdAlreadyLoaded = nextAdAlreadyLoaded,
+        )
+    }
+
     fun onFallbackTick(): RewardedTollState {
         val fallback = state as? RewardedTollState.OfflineFallback ?: return state
         val nextRemaining = (fallback.remainingSeconds - 1).coerceAtLeast(0)
