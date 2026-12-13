@@ -99,6 +99,7 @@ private val DURATION_PRESETS = listOf(
 
 @Composable
 fun OnboardingScreen(
+    currentStep: Int,
     permissions: PermissionStatus,
     launcherMode: LauncherMode,
     themeMode: ThemeMode,
@@ -110,8 +111,12 @@ fun OnboardingScreen(
     defaultEssentials: List<String>,
     showNotificationRow: Boolean,
     showRestrictedSettingsHint: Boolean,
+    onStepChange: (Int) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectLauncherMode: (LauncherMode) -> Unit,
+    onSaveProfile: (name: String, goal: FocusGoal?) -> Unit,
+    onSaveEssentials: (List<String>) -> Unit,
+    onSaveDefaultDuration: (Int) -> Unit,
     onRequestDefaultHome: () -> Unit,
     onRequestUsageAccess: () -> Unit,
     onRequestOverlay: () -> Unit,
@@ -126,8 +131,7 @@ fun OnboardingScreen(
     onSkip: () -> Unit,
 ) {
     val palette = MonoTheme.colors
-    var currentStep by rememberSaveable { mutableIntStateOf(0) }
-    var isForward by remember { mutableStateOf(true) }
+    val clampedStep = currentStep.coerceIn(0, TOTAL_STEPS - 1)
 
     var userName by rememberSaveable { mutableStateOf(initialUserName) }
     var selectedGoalName by rememberSaveable { mutableStateOf(initialFocusGoal?.name) }
@@ -139,6 +143,22 @@ fun OnboardingScreen(
                 60
             },
         )
+    }
+
+    LaunchedEffect(initialUserName) {
+        if (userName.isEmpty() && initialUserName.isNotEmpty()) {
+            userName = initialUserName
+        }
+    }
+    LaunchedEffect(initialFocusGoal) {
+        if (selectedGoalName == null && initialFocusGoal != null) {
+            selectedGoalName = initialFocusGoal.name
+        }
+    }
+    LaunchedEffect(initialDefaultDurationMinutes) {
+        if (initialDefaultDurationMinutes in DURATION_PRESETS.map { it.minutes }) {
+            defaultDurationMinutes = initialDefaultDurationMinutes
+        }
     }
 
     val selectedEssentials = remember { mutableStateListOf<String>() }
@@ -154,25 +174,23 @@ fun OnboardingScreen(
         }
     }
 
-    LaunchedEffect(currentStep) {
+    LaunchedEffect(clampedStep) {
         searchQuery = ""
     }
 
     fun goToStep(nextStep: Int) {
-        val clamped = nextStep.coerceIn(0, TOTAL_STEPS - 1)
-        isForward = clamped >= currentStep
-        currentStep = clamped
+        onStepChange(nextStep.coerceIn(0, TOTAL_STEPS - 1))
     }
 
-    BackHandler(enabled = currentStep > 0) {
-        goToStep(currentStep - 1)
+    BackHandler(enabled = clampedStep > 0) {
+        goToStep(clampedStep - 1)
     }
 
     val selectedGoal = selectedGoalName?.let { raw ->
         runCatching { FocusGoal.valueOf(raw) }.getOrNull()
     }
 
-    val progressTarget = (currentStep + 1).toFloat() / TOTAL_STEPS.toFloat()
+    val progressTarget = (clampedStep + 1).toFloat() / TOTAL_STEPS.toFloat()
     val animatedProgress by animateFloatAsState(
         targetValue = progressTarget,
         animationSpec = tween(MonoMotion.DurationCalm, easing = MonoMotion.EaseOut),
@@ -197,7 +215,7 @@ fun OnboardingScreen(
         ) {
             Box(contentAlignment = Alignment.CenterStart) {
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = currentStep > 0,
+                    visible = clampedStep > 0,
                     enter = fadeIn(tween(MonoMotion.DurationQuick)),
                     exit = fadeOut(tween(MonoMotion.DurationQuick)),
                 ) {
@@ -211,7 +229,7 @@ fun OnboardingScreen(
                             .clickable(
                                 interactionSource = backInteraction,
                                 indication = null,
-                                onClick = { goToStep(currentStep - 1) },
+                                onClick = { goToStep(clampedStep - 1) },
                             )
                             .padding(horizontal = 6.dp, vertical = 6.dp),
                     ) {
@@ -228,7 +246,7 @@ fun OnboardingScreen(
             }
 
             Text(
-                text = "STEP ${currentStep + 1} OF $TOTAL_STEPS",
+                text = "STEP ${clampedStep + 1} OF $TOTAL_STEPS",
                 style = MonoTextStyles.SectionTitle.copy(color = palette.muted),
             )
         }
@@ -255,8 +273,8 @@ fun OnboardingScreen(
 
         // Main step body
         AnimatedContent(
-            targetState = currentStep,
-            transitionSpec = { MonoMotion.onboardingStepTransition(forward = isForward) },
+            targetState = clampedStep,
+            transitionSpec = { MonoMotion.onboardingStepTransition(forward = targetState >= initialState) },
             modifier = Modifier.weight(1f),
             label = "onboardingStepContent",
         ) { step ->
@@ -266,9 +284,14 @@ fun OnboardingScreen(
                     onUserNameChange = { userName = it.take(32) },
                     selectedGoal = selectedGoal,
                     onSelectGoal = { goal ->
-                        selectedGoalName = if (selectedGoal == goal) null else goal.name
+                        val nextGoal = if (selectedGoal == goal) null else goal
+                        selectedGoalName = nextGoal?.name
+                        onSaveProfile(userName.trim(), nextGoal)
                     },
-                    onContinue = { goToStep(1) },
+                    onContinue = {
+                        onSaveProfile(userName.trim(), selectedGoal)
+                        goToStep(1)
+                    },
                     onSkip = onSkip,
                 )
 
@@ -304,13 +327,20 @@ fun OnboardingScreen(
                         } else if (selectedEssentials.size < MAX_ESSENTIALS) {
                             selectedEssentials.add(pkg)
                         }
+                        onSaveEssentials(selectedEssentials.toList())
                     },
-                    onContinue = { goToStep(4) },
+                    onContinue = {
+                        onSaveEssentials(selectedEssentials.toList())
+                        goToStep(4)
+                    },
                 )
 
                 else -> RhythmAndSummaryStep(
                     defaultDurationMinutes = defaultDurationMinutes,
-                    onSelectDuration = { defaultDurationMinutes = it },
+                    onSelectDuration = { mins ->
+                        defaultDurationMinutes = mins
+                        onSaveDefaultDuration(mins)
+                    },
                     launcherMode = launcherMode,
                     permissionsReady = permissions.isReadyForLock(launcherMode),
                     essentialsCount = selectedEssentials.size,

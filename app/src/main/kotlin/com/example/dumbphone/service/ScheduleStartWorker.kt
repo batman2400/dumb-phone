@@ -33,7 +33,7 @@ class ScheduleStartWorker(
         suspend fun evaluateAndEnforceSchedule(context: Context): Boolean {
             val app = context.applicationContext as? DumbPhoneApp ?: return false
             val state = app.lockRepository.getCurrentState()
-            if (state.isLocked || !state.scheduleEnabled) return false
+            if (state.isLocked || !state.onboardingCompleted || !state.scheduleEnabled) return false
             if (!app.permissionChecker.checkStatus().isReadyForLock(state.launcherMode)) return false
 
             val active = ScheduleMath.computeActiveWindow(
@@ -70,6 +70,11 @@ class ScheduleStartWorker(
         suspend fun scheduleNextStart(context: Context) {
             val app = context.applicationContext as? DumbPhoneApp ?: return
             val state = app.lockRepository.getCurrentState()
+            val wm = WorkManager.getInstance(context)
+            if (!state.onboardingCompleted) {
+                wm.cancelUniqueWork(UNIQUE_WORK_NAME)
+                return
+            }
             val delayMs = ScheduleMath.computeNextStartDelayMs(
                 now = ZonedDateTime.now(),
                 enabled = state.scheduleEnabled,
@@ -77,7 +82,6 @@ class ScheduleStartWorker(
                 endMinutes = state.scheduleEndMinutes,
                 daysMask = state.scheduleDaysMask,
             )
-            val wm = WorkManager.getInstance(context)
             if (delayMs == null) {
                 wm.cancelUniqueWork(UNIQUE_WORK_NAME)
             } else {

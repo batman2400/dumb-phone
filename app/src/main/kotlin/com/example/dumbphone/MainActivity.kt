@@ -252,6 +252,7 @@ class MainActivity : ComponentActivity() {
 
                             RootRoute.ONBOARDING -> {
                                 OnboardingScreen(
+                                    currentStep = state.lockState.onboardingStep,
                                     permissions = state.permissions,
                                     launcherMode = state.lockState.launcherMode,
                                     themeMode = state.lockState.themeMode,
@@ -263,8 +264,12 @@ class MainActivity : ComponentActivity() {
                                     defaultEssentials = viewModel.getDefaultSuggestedEssentials(),
                                     showNotificationRow = showNotificationRow,
                                     showRestrictedSettingsHint = showNotificationRow,
+                                    onStepChange = viewModel::setOnboardingStep,
                                     onSelectThemeMode = viewModel::setThemeMode,
                                     onSelectLauncherMode = viewModel::setLauncherMode,
+                                    onSaveProfile = viewModel::updateUserProfile,
+                                    onSaveEssentials = viewModel::updateEssentials,
+                                    onSaveDefaultDuration = viewModel::updateDefaultDuration,
                                     onRequestDefaultHome = { requestDefaultHomeOrPicker(app) },
                                     onRequestUsageAccess = {
                                         startActivity(permChecker.buildUsageAccessSettingsIntent())

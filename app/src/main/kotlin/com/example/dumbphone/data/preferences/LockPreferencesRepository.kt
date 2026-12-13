@@ -58,6 +58,7 @@ data class LockState(
     val dailyExitCount: Int = 0,
     val lastResetEpochDay: Long = LocalDate.now().toEpochDay(),
     val onboardingCompleted: Boolean = false,
+    val onboardingStep: Int = 0,
     val favoritePackages: List<String> = emptyList(),
     val essentialPackages: List<String> = emptyList(),
     val defaultDurationMinutes: Int = 60,
@@ -193,6 +194,7 @@ class LockPreferencesRepository(private val context: Context) {
         val DAILY_EXIT_COUNT = intPreferencesKey("daily_exit_count")
         val LAST_RESET_EPOCH_DAY = longPreferencesKey("last_reset_epoch_day")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val ONBOARDING_STEP = intPreferencesKey("onboarding_step")
         val FAVORITE_PACKAGES = stringPreferencesKey("favorite_packages")
         val ESSENTIAL_PACKAGES = stringPreferencesKey("essential_packages")
         val DEFAULT_DURATION_MINUTES = intPreferencesKey("default_duration_minutes")
@@ -448,6 +450,7 @@ class LockPreferencesRepository(private val context: Context) {
         val encoded = encodePackageList(essentials.take(6))
         dataStore.edit { prefs ->
             prefs[Keys.ONBOARDING_COMPLETED] = true
+            prefs[Keys.ONBOARDING_STEP] = 0
             prefs[Keys.ESSENTIAL_PACKAGES] = encoded
             prefs[Keys.FAVORITE_PACKAGES] = encoded
             prefs[Keys.USER_NAME] = userName.trim().take(32)
@@ -468,9 +471,16 @@ class LockPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setOnboardingStep(step: Int) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ONBOARDING_STEP] = step.coerceIn(0, 4)
+        }
+    }
+
     suspend fun resetOnboarding() {
         dataStore.edit { prefs ->
             prefs[Keys.ONBOARDING_COMPLETED] = false
+            prefs[Keys.ONBOARDING_STEP] = 0
         }
     }
 
@@ -481,6 +491,7 @@ class LockPreferencesRepository(private val context: Context) {
         val encoded = encodePackageList(defaultEssentials.take(6))
         dataStore.edit { prefs ->
             prefs[Keys.ONBOARDING_COMPLETED] = true
+            prefs[Keys.ONBOARDING_STEP] = 0
             if (prefs[Keys.ESSENTIAL_PACKAGES].isNullOrEmpty() && encoded.isNotEmpty()) {
                 prefs[Keys.ESSENTIAL_PACKAGES] = encoded
             }
@@ -573,6 +584,7 @@ class LockPreferencesRepository(private val context: Context) {
             dailyExitCount = this[Keys.DAILY_EXIT_COUNT] ?: 0,
             lastResetEpochDay = this[Keys.LAST_RESET_EPOCH_DAY] ?: today,
             onboardingCompleted = this[Keys.ONBOARDING_COMPLETED] ?: false,
+            onboardingStep = (this[Keys.ONBOARDING_STEP] ?: 0).coerceIn(0, 4),
             favoritePackages = decodePackageList(this[Keys.FAVORITE_PACKAGES]),
             essentialPackages = decodePackageList(this[Keys.ESSENTIAL_PACKAGES]),
             defaultDurationMinutes = this[Keys.DEFAULT_DURATION_MINUTES] ?: 60,

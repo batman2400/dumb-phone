@@ -245,6 +245,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val stillLocked = lockRepo.restoreAfterRebootIfNeeded()
             val current = lockRepo.getCurrentState()
             if (stillLocked && current.isLocked) {
+                // Rescue accidental scheduled locks triggered before onboarding completed.
+                if (!current.onboardingCompleted && !current.activeScheduleWindowKey.isNullOrBlank()) {
+                    lockRepo.unlockNaturally()
+                    LockGuardService.stop(app)
+                    ScheduleStartWorker.scheduleNextStart(app)
+                    _remainingMs.value = 0L
+                    _tempPassRemainingMs.value = 0L
+                    return@launch
+                }
                 val nowElapsed = SystemClock.elapsedRealtime()
                 val bootCount = lockRepo.currentBootCount()
                 val remaining = LockTimerMath.computeRemainingMs(
@@ -278,15 +287,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 }
             } else {
                 LockGuardService.stop(app)
-                if (!_isSettingsOpen.value) {
+                if (current.onboardingCompleted && !_isSettingsOpen.value) {
                     ScheduleStartWorker.evaluateAndEnforceSchedule(app)
                 }
-                ScheduleStartWorker.scheduleNextStart(app)
+                if (current.onboardingCompleted) {
+                    ScheduleStartWorker.scheduleNextStart(app)
+                }
             }
         }
     }
 
     fun getDefaultSuggestedEssentials(): List<String> = appsRepo.detectDefaultEssentials()
+
+    fun setOnboardingStep(step: Int) {
+        viewModelScope.launch {
+            lockRepo.setOnboardingStep(step)
+        }
+    }
 
     fun completeOnboarding(
         essentials: List<String>,
@@ -301,6 +318,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 focusGoal = focusGoal,
                 defaultDurationMinutes = defaultDurationMinutes,
             )
+            ScheduleStartWorker.scheduleNextStart(app)
         }
     }
 
@@ -327,6 +345,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             lockRepo.skipOnboarding(
                 defaultEssentials = defaults.ifEmpty { fallback },
             )
+            ScheduleStartWorker.scheduleNextStart(app)
         }
     }
 
