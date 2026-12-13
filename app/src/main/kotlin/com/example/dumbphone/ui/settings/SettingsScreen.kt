@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.dumbphone.BuildConfig
 import com.example.dumbphone.data.apps.AppInfo
 import com.example.dumbphone.data.permissions.PermissionStatus
 import com.example.dumbphone.data.preferences.FocusGoal
@@ -69,6 +70,9 @@ fun SettingsScreen(
     installedApps: List<AppInfo>,
     permissions: PermissionStatus,
     showNotificationRow: Boolean,
+    showRestrictedSettingsHint: Boolean,
+    showAdPrivacyOptions: Boolean,
+    privacyPolicyUrl: String,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectLauncherMode: (LauncherMode) -> Unit,
     onUpdateUserProfile: (String, FocusGoal?) -> Unit,
@@ -82,11 +86,14 @@ fun SettingsScreen(
     onRequestOverlay: () -> Unit,
     onRequestNotifications: () -> Unit,
     onOpenAppInfo: () -> Unit,
+    onOpenPrivacyPolicy: () -> Unit,
+    onOpenAdPrivacyOptions: () -> Unit,
     onClose: () -> Unit,
 ) {
     val palette = MonoTheme.colors
     var searchQuery by remember { mutableStateOf("") }
     var nameDraft by remember(lockState.userName) { mutableStateOf(lockState.userName) }
+    var showPrivacySummary by remember { mutableStateOf(false) }
 
     val filteredApps = remember(installedApps, searchQuery) {
         val q = searchQuery.trim()
@@ -485,7 +492,7 @@ fun SettingsScreen(
                 SettingsPermissionRow("Notifications", permissions.hasNotificationPermission, onRequestNotifications)
             }
 
-            if (showNotificationRow &&
+            if (showRestrictedSettingsHint &&
                 (!permissions.hasUsageAccess || !permissions.hasOverlayPermission)
             ) {
                 MonoHairlineDivider()
@@ -498,7 +505,7 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Sideload restricted? Open App Info -> ⋮ -> Allow restricted settings",
+                        text = "Permission greyed out? Open App Info -> ⋮ -> Allow restricted settings",
                         fontFamily = FontFamily.SansSerif,
                         fontSize = 12.sp,
                         color = palette.muted,
@@ -601,6 +608,66 @@ fun SettingsScreen(
                 }
                 MonoHairlineDivider()
             }
+
+            Spacer(modifier = Modifier.height(24.dp))
+            Text(
+                text = "PRIVACY & ABOUT",
+                style = MonoTextStyles.SectionTitle.copy(color = palette.muted),
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            MonoOutlinedButton(
+                text = "Privacy Policy",
+                borderColor = palette.hairline,
+                textColor = palette.secondary,
+                onClick = {
+                    if (privacyPolicyUrl.isNotBlank()) {
+                        onOpenPrivacyPolicy()
+                    } else {
+                        showPrivacySummary = !showPrivacySummary
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            AnimatedVisibility(
+                visible = showPrivacySummary,
+                enter = MonoMotion.calmExpandVertically(),
+                exit = MonoMotion.calmShrinkVertically(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                        .clip(MonoCardShape)
+                        .background(palette.surfaceSubtle, MonoCardShape)
+                        .border(1.dp, palette.hairline, MonoCardShape)
+                        .padding(14.dp),
+                ) {
+                    Text(
+                        text = "App usage monitoring, Essential Apps, schedules, and profile preferences stay strictly on your device and are never uploaded. Google AdMob serves optional rewarded ads for early unlocks.",
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = palette.secondary,
+                    )
+                }
+            }
+            if (showAdPrivacyOptions) {
+                Spacer(modifier = Modifier.height(10.dp))
+                MonoOutlinedButton(
+                    text = "Ad Privacy Settings",
+                    borderColor = palette.hairline,
+                    textColor = palette.secondary,
+                    onClick = onOpenAdPrivacyOptions,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = "Dumb Phone v${BuildConfig.VERSION_NAME}",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                color = palette.muted,
+            )
             Spacer(modifier = Modifier.height(24.dp))
         }
     }

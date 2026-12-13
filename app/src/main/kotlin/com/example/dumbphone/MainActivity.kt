@@ -1,7 +1,9 @@
 package com.example.dumbphone
 
 import android.Manifest
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -78,6 +80,7 @@ class MainActivity : ComponentActivity() {
 
         val app = application as DumbPhoneApp
         app.rewardedTollManager.attachActivity(this)
+        app.adConsentManager.gatherConsent(this)
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -150,6 +153,8 @@ class MainActivity : ComponentActivity() {
             DumbPhoneTheme(themeMode = state.lockState.themeMode) {
                 val permChecker = app.permissionChecker
                 val showNotificationRow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                val showRestrictedSettingsHint = permChecker.shouldShowRestrictedSettingsHint()
+                val showAdPrivacyOptions by app.adConsentManager.isPrivacyOptionsRequired.collectAsStateWithLifecycle()
                 val route = when {
                     !state.isInitialized -> RootRoute.LOADING
                     state.lockState.isLocked && state.tollState !is RewardedTollState.Idle -> RootRoute.EARLY_EXIT
@@ -263,7 +268,7 @@ class MainActivity : ComponentActivity() {
                                     installedApps = state.installedApps,
                                     defaultEssentials = viewModel.getDefaultSuggestedEssentials(),
                                     showNotificationRow = showNotificationRow,
-                                    showRestrictedSettingsHint = showNotificationRow,
+                                    showRestrictedSettingsHint = showRestrictedSettingsHint,
                                     onStepChange = viewModel::setOnboardingStep,
                                     onSelectThemeMode = viewModel::setThemeMode,
                                     onSelectLauncherMode = viewModel::setLauncherMode,
@@ -299,6 +304,9 @@ class MainActivity : ComponentActivity() {
                                     installedApps = state.installedApps,
                                     permissions = state.permissions,
                                     showNotificationRow = showNotificationRow,
+                                    showRestrictedSettingsHint = showRestrictedSettingsHint,
+                                    showAdPrivacyOptions = showAdPrivacyOptions,
+                                    privacyPolicyUrl = BuildConfig.PRIVACY_POLICY_URL,
                                     onSelectThemeMode = viewModel::setThemeMode,
                                     onSelectLauncherMode = viewModel::setLauncherMode,
                                     onUpdateUserProfile = viewModel::updateUserProfile,
@@ -323,6 +331,21 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onOpenAppInfo = {
                                         startActivity(permChecker.buildAppInfoSettingsIntent())
+                                    },
+                                    onOpenPrivacyPolicy = {
+                                        val url = BuildConfig.PRIVACY_POLICY_URL
+                                        if (url.isNotBlank()) {
+                                            try {
+                                                startActivity(
+                                                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                                )
+                                            } catch (_: Exception) {
+                                            }
+                                        }
+                                    },
+                                    onOpenAdPrivacyOptions = {
+                                        app.adConsentManager.showPrivacyOptionsForm(this@MainActivity)
                                     },
                                     onClose = viewModel::closeSettings,
                                 )
@@ -364,7 +387,7 @@ class MainActivity : ComponentActivity() {
                             launcherMode = state.lockState.launcherMode,
                             essentialApps = state.essentialApps,
                             permissions = state.permissions,
-                            showRestrictedSettingsHint = showNotificationRow,
+                            showRestrictedSettingsHint = showRestrictedSettingsHint,
                             onRequestDefaultHome = { requestDefaultHomeOrPicker(app) },
                             onRequestUsageAccess = {
                                 startActivity(permChecker.buildUsageAccessSettingsIntent())

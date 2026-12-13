@@ -1,0 +1,11 @@
+KEYSTORE_FILE=keystore/dumbphone-upload.jks
+KEYSTORE_PASSWORD=
+KEY_ALIAS=upload
+KEY_PASSWORD=
+
+# Replace these Google test IDs with your real AdMob IDs before uploading to Google Play
+ADMOB_APP_ID=ca-app-pub-3940256099942544~3347511713
+ADMOB_REWARDED_AD_UNIT_ID=ca-app-pub-3940256099942544/5224354917
+
+# Set to your hosted Privacy Policy URL (e.g. https://<user>.github.io/dumb-phone/privacy-policy.html)
+PRIVACY_POLICY_URL=

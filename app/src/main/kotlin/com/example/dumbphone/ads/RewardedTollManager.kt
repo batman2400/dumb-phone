@@ -28,7 +28,11 @@ import java.lang.ref.WeakReference
  * Coordinates AdMob RewardedAd loading, background preloading of ad `i + 1`,
  * strict reward verification, and the 60s * N offline penalty fallback.
  */
-class RewardedTollManager(private val context: Context) {
+class RewardedTollManager(
+    private val context: Context,
+    private val canRequestAds: () -> Boolean = { true },
+    private val ensureAdsInitialized: () -> Unit = {},
+) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val engine = EarlyExitTollEngine()
@@ -211,8 +215,8 @@ class RewardedTollManager(private val context: Context) {
 
     private fun loadCurrentAdWithRetry(attempt: Int) {
         retryJob?.cancel()
-        val offline = !isNetworkAvailable()
-        if (offline) {
+        val cannotLoadAd = !isNetworkAvailable() || !canRequestAds()
+        if (cannotLoadAd) {
             // Fast fail through retries so user reaches the 60s * N fallback cleanly without hanging.
             retryJob = scope.launch {
                 delay(350L)
@@ -227,6 +231,7 @@ class RewardedTollManager(private val context: Context) {
             return
         }
 
+        ensureAdsInitialized()
         val request = AdRequest.Builder().build()
         RewardedAd.load(
             context,
@@ -262,7 +267,8 @@ class RewardedTollManager(private val context: Context) {
     }
 
     private fun preloadNextAd() {
-        if (!isNetworkAvailable()) return
+        if (!isNetworkAvailable() || !canRequestAds()) return
+        ensureAdsInitialized()
         isPreloadingNext = true
         RewardedAd.load(
             context,
